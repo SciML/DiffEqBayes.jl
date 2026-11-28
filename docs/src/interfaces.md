@@ -21,7 +21,8 @@ SciML problem types are the simplest supported form.
 `solve`: it reads the drift, the diffusion, and `noise_rate_prototype` from the problem
 and evaluates the Euler-Maruyama transition density between consecutive observations in
 closed form. In-place and out-of-place problems with diagonal or non-diagonal noise are
-supported; problems with a custom `noise` process are rejected.
+supported; problems with a custom `noise` process, a mass matrix, or a split or
+dynamical SDE function are rejected.
 
 ## Observations
 

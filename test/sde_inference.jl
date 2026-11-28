@@ -1,7 +1,7 @@
 using DiffEqBayes
-using DiffEqBayes: _em_loglikelihood
+using DiffEqBayes: _em_loglikelihood, _em_transition_logpdf
 using Distributions, ForwardDiff, LinearAlgebra, Random
-using SciMLBase: SDEProblem
+using SciMLBase: SDEFunction, SDEProblem, SplitSDEProblem
 using Test
 using Turing
 
@@ -61,6 +61,10 @@ end
     # A noise-free component has no transition density unless `sigma` regularizes it.
     @test _em_loglikelihood(inplace_prob, [1.2, 0.8, 0.0], t, data, 0.0) == -Inf
     @test isfinite(_em_loglikelihood(inplace_prob, [1.2, 0.8, 0.0], t, data, 0.2))
+
+    # A large but representable variance must not overflow the normalizing constant.
+    @test _em_transition_logpdf([0.0], [0.0], [0.0], [1.0e154], 1.0, 0.0) ≈
+        logpdf(Normal(0, 1.0e154), 0)
 end
 
 @testset "Non-diagonal noise uses the full transition covariance" begin
@@ -128,6 +132,16 @@ end
     end
 end
 
+@testset "Rank-deficient diffusion has no transition density" begin
+    # Both states are driven by the first Wiener process only, so `G Gᵀ` has rank one
+    # even though rounding makes it look positive definite.
+    G = [3.0 0.0; 0.3 0.0]
+    @test _em_transition_logpdf(zeros(2), zeros(2), zeros(2), G, 1.0, 0.0) == -Inf
+    regularized = Matrix(Symmetric(G * G' + Diagonal(fill(abs2(0.1), 2))))
+    @test _em_transition_logpdf(zeros(2), zeros(2), zeros(2), G, 1.0, 0.1) ≈
+        logpdf(MvNormal(zeros(2), regularized), zeros(2))
+end
+
 @testset "Invalid inputs are rejected before sampling" begin
     drift!(du, u, p, t) = (du .= -p[1] .* u)
     diffusion!(du, u, p, t) = fill!(du, p[2])
@@ -137,6 +151,11 @@ end
     data = [0.0 0.1 0.2; 0.0 -0.1 0.3]
 
     @test_throws ArgumentError sde_inference(prob, [0.0, 0.5, 0.5], data, priors)
+    @test_throws ArgumentError sde_inference(prob, [0.0, 0.5, Inf], data, priors)
+    # Finite endpoints whose spacing overflows.
+    @test_throws ArgumentError sde_inference(
+        prob, [-floatmax(Float64), floatmax(Float64)], data[:, 1:2], priors
+    )
     @test_throws ArgumentError sde_inference(prob, [0.0], data[:, 1:1], priors)
     @test_throws DimensionMismatch sde_inference(prob, t, data[:, 1:2], priors)
     @test_throws DimensionMismatch sde_inference(prob, t, data[1:1, :], priors)
@@ -145,6 +164,19 @@ end
 
     matrix_prob = SDEProblem(drift!, diffusion!, zeros(2, 1), (0.0, 1.0), [1.0, 0.5])
     @test_throws ArgumentError sde_inference(matrix_prob, t, data, priors)
+
+    # A mass matrix changes the transition density and is not supported.
+    mass_prob = SDEProblem(
+        SDEFunction(drift!, diffusion!; mass_matrix = [2.0 0.0; 0.0 1.0]),
+        zeros(2), (0.0, 1.0), [1.0, 0.5]
+    )
+    @test_throws ArgumentError sde_inference(mass_prob, t, data, priors)
+
+    # Split SDEs evaluate the drift through a cache owned by the problem.
+    split_prob = SplitSDEProblem(
+        drift!, drift!, diffusion!, zeros(2), (0.0, 1.0), [1.0, 0.5]
+    )
+    @test_throws ArgumentError sde_inference(split_prob, t, data, priors)
 
     # Fewer Wiener processes than states makes the covariance singular without `sigma`.
     shared_prob = SDEProblem(
@@ -166,7 +198,11 @@ end
         syms = [:rate, :level, :noise],
         sample_args = (sampler = Turing.MH(), num_samples = 2)
     )
-    @test size(chain, 1) > 0
+    @test size(chain, 1) == 2
+    @test size(chain, 2) == 1
+    @test length(chain[@varname(rate)]) == 2
+    @test length(chain[@varname(level)]) == 2
+    @test length(chain[@varname(noise)]) == 2
 
     # Ornstein-Uhlenbeck process simulated from its exact transition density, so the
     # data do not depend on the discretization being tested.

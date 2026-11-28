@@ -19,23 +19,41 @@ function _em_transition_logpdf(y, u, drift, diffusion, dt, sigma)
         variance = abs2(_em_component(diffusion, j)) * dt + abs2(_em_component(sigma, j))
         variance > 0 || return -Inf
         residual = y[j] - _em_component(u, j) - _em_component(drift, j) * dt
-        logp -= (log(2π * variance) + abs2(residual) / variance) / 2
+        logp -= (log(2π) + log(variance) + abs2(residual) / variance) / 2
     end
     return logp
 end
 
 # Non-diagonal noise: `diffusion` is the `length(u) × m` matrix multiplying `m` Wiener
-# processes, so the transition covariance has off-diagonal entries.
+# processes, so the transition covariance has off-diagonal entries. The covariance is never
+# formed: `factor` stacks `sqrt(Δt) Gᵀ` on `Diagonal(sigma)`, so `factorᵀ factor` is the
+# covariance, and its QR factorization gives the density and a reliable rank test. Forming
+# `G Gᵀ` first would let rounding hide a rank-deficient diffusion.
 function _em_transition_logpdf(y, u, drift, diffusion::AbstractMatrix, dt, sigma)
-    noise_matrix = Matrix(diffusion)
-    nugget = [abs2(_em_component(sigma, j)) for j in axes(noise_matrix, 1)]
-    covariance = (noise_matrix * transpose(noise_matrix)) .* dt + Diagonal(nugget)
-    all(isfinite, covariance) || return -Inf
-    factorization = cholesky(Symmetric(covariance); check = false)
-    issuccess(factorization) || return -Inf
-    residual = y .- u .- drift .* dt
-    mahalanobis = dot(residual, factorization \ residual)
-    return -(length(residual) * log(2π) + logdet(factorization) + mahalanobis) / 2
+    n, m = size(diffusion)
+    scale = sqrt(dt)
+    T = promote_type(eltype(diffusion), typeof(scale), float(eltype(sigma)))
+    factor = zeros(T, m + n, n)
+    for j in 1:n
+        for k in 1:m
+            factor[k, j] = diffusion[j, k] * scale
+        end
+        factor[m + j, j] = abs(_em_component(sigma, j))
+    end
+    all(isfinite, factor) || return -Inf
+    triangular = qr(factor).R
+    largest = maximum(j -> abs(triangular[j, j]), 1:n)
+    threshold = (m + n) * eps(float(one(dt))) * largest
+    half_logdet = zero(largest)
+    for j in 1:n
+        pivot = abs(triangular[j, j])
+        # A vanishing pivot means the covariance is singular: there is no density.
+        pivot > threshold || return -Inf
+        half_logdet += log(pivot)
+    end
+    residual = [y[j] - _em_component(u, j) - _em_component(drift, j) * dt for j in 1:n]
+    whitened = transpose(UpperTriangular(triangular)) \ residual
+    return -(n * log(2π) + 2 * half_logdet + sum(abs2, whitened)) / 2
 end
 
 # Sum of the transition log-densities over all consecutive observation pairs. `T` is the
@@ -87,12 +105,20 @@ function _check_sde_inference_inputs(prob::SciMLBase.SDEProblem, t, data, sigma)
     end
     n = length(u0)
     prototype = prob.noise_rate_prototype
-    if prob.noise !== nothing
+    if !(prob.f isa SciMLBase.SDEFunction)
+        # Split functions evaluate the drift through a cache owned by the problem, which
+        # cannot hold dual numbers and is shared between concurrent evaluations.
+        throw(ArgumentError("`sde_inference` does not support split or dynamical SDEs."))
+    elseif prob.f.mass_matrix != LinearAlgebra.I
+        throw(ArgumentError("`sde_inference` does not support mass matrices."))
+    elseif prob.noise !== nothing
         throw(ArgumentError("`sde_inference` does not support custom `noise` processes."))
     elseif length(t) < 2
         throw(ArgumentError("`sde_inference` needs at least two observation times."))
-    elseif !all(i -> t[i + 1] > t[i], 1:(length(t) - 1))
-        throw(ArgumentError("The observation times `t` must be strictly increasing."))
+    elseif !all(i -> 0 < t[i + 1] - t[i] < Inf, 1:(length(t) - 1))
+        message = "The observation times `t` must be finite and strictly increasing, " *
+            "with finite spacing."
+        throw(ArgumentError(message))
     elseif size(data) != (n, length(t))
         expected = (n, length(t))
         throw(DimensionMismatch("`data` must have size $expected, got $(size(data))."))
@@ -138,8 +164,9 @@ posterior when the data are sparse in time.
 - `prob`: an `SDEProblem`. Only its drift, diffusion, and `noise_rate_prototype` are
   used; `u0` only sets the shape of the state (a number or a vector), and `tspan` is
   ignored. In-place and out-of-place problems, diagonal noise, and non-diagonal noise
-  (through `noise_rate_prototype`) are supported. Custom `noise` processes are not.
-- `t`: strictly increasing observation times.
+  (through `noise_rate_prototype`) are supported. Custom `noise` processes, mass
+  matrices, and split or dynamical SDE functions are rejected.
+- `t`: finite, strictly increasing observation times.
 - `data`: observations, with `data[:, i]` the full state observed at `t[i]`. A vector is
   accepted for a one-dimensional state. The first observation is conditioned on.
 - `priors`: an iterable of priors, one per parameter. The sampled values are passed to

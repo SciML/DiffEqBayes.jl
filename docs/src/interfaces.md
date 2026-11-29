@@ -22,7 +22,9 @@ SciML problem types are the simplest supported form.
 and evaluates the Euler-Maruyama transition density between consecutive observations in
 closed form. In-place and out-of-place problems with diagonal or non-diagonal noise are
 supported; problems with a custom `noise` process, a mass matrix, or a split or
-dynamical SDE function are rejected.
+dynamical SDE function are rejected. The drift and diffusion are called with states
+built from the observations with `similar(prob.u0, ...)`, so they receive the array
+type of `u0`.
 
 ## Observations
 

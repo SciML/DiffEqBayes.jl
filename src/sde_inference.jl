@@ -12,14 +12,57 @@
 _em_component(x::Number, _) = x
 _em_component(x::AbstractArray, j) = x[j]
 
-# Diagonal noise: `diffusion` holds one coefficient per state (or one shared number).
+# Spacing between consecutive observation times, computed in floating point so that
+# fixed-width integer times cannot wrap around.
+_em_spacing(t, i) = float(t[i + 1]) - float(t[i])
+
+# The state handed to the drift and diffusion is rebuilt from an observation column with
+# the array type of `prob.u0`, so callbacks written for that type keep working.
+_em_state(::Number, data, i) = data[1, i]
+_em_state(::Vector, data, i) = data[:, i]
+function _em_state(u0::AbstractVector, data, i)
+    return copyto!(similar(u0, eltype(data)), view(data, :, i))
+end
+
+function _em_check_length(x, n, name)
+    if !(x isa Number || length(x) == n)
+        throw(DimensionMismatch("The $name has $(length(x)) entries for $n states."))
+    end
+    return nothing
+end
+
+# An out-of-place diffusion must return the shape announced by `noise_rate_prototype`.
+function _em_check_noise_shape(diffusion, prototype)
+    if prototype === nothing
+        if diffusion isa AbstractMatrix
+            message = "The diffusion returned a matrix, but the problem has no " *
+                "`noise_rate_prototype`."
+            throw(DimensionMismatch(message))
+        end
+    elseif !(diffusion isa AbstractMatrix) || size(diffusion) != size(prototype)
+        message = "The diffusion must return a matrix of size $(size(prototype)) to " *
+            "match `noise_rate_prototype`."
+        throw(DimensionMismatch(message))
+    end
+    return nothing
+end
+
+# Diagonal noise: `diffusion` holds one coefficient per state (or one shared number). The
+# standard deviation is formed with `hypot` so that neither the diffusion nor `sigma` is
+# squared before scaling, which could overflow.
 function _em_transition_logpdf(y, u, drift, diffusion, dt, sigma)
-    logp = zero(dt)
-    for j in eachindex(y)
-        variance = abs2(_em_component(diffusion, j)) * dt + abs2(_em_component(sigma, j))
-        variance > 0 || return -Inf
+    n = length(y)
+    _em_check_length(drift, n, "drift")
+    _em_check_length(diffusion, n, "diffusion")
+    scale = sqrt(dt)
+    logp = zero(scale)
+    for j in 1:n
+        deviation = hypot(
+            float(_em_component(diffusion, j)) * scale, float(_em_component(sigma, j))
+        )
+        deviation > 0 || return -Inf
         residual = y[j] - _em_component(u, j) - _em_component(drift, j) * dt
-        logp -= (log(2π) + log(variance) + abs2(residual) / variance) / 2
+        logp -= log(2π) / 2 + log(deviation) + abs2(residual / deviation) / 2
     end
     return logp
 end
@@ -28,30 +71,45 @@ end
 # processes, so the transition covariance has off-diagonal entries. The covariance is never
 # formed: `factor` stacks `sqrt(Δt) Gᵀ` on `Diagonal(sigma)`, so `factorᵀ factor` is the
 # covariance, and its QR factorization gives the density and a reliable rank test. Forming
-# `G Gᵀ` first would let rounding hide a rank-deficient diffusion.
+# `G Gᵀ` first would let rounding hide a rank-deficient diffusion. Each column of `factor`
+# is scaled to unit norm first (its norm is the standard deviation of that state), so the
+# rank test does not depend on the units of the states.
 function _em_transition_logpdf(y, u, drift, diffusion::AbstractMatrix, dt, sigma)
-    n, m = size(diffusion)
+    n = length(y)
+    m = size(diffusion, 2)
+    _em_check_length(drift, n, "drift")
+    if size(diffusion, 1) != n
+        rows = size(diffusion, 1)
+        throw(DimensionMismatch("The diffusion matrix has $rows rows for $n states."))
+    end
     scale = sqrt(dt)
     T = promote_type(eltype(diffusion), typeof(scale), float(eltype(sigma)))
     factor = zeros(T, m + n, n)
+    deviations = Vector{T}(undef, n)
+    half_logdet = zero(T)
     for j in 1:n
         for k in 1:m
             factor[k, j] = diffusion[j, k] * scale
         end
         factor[m + j, j] = abs(_em_component(sigma, j))
+        column = view(factor, :, j)
+        deviation = norm(column)
+        (isfinite(deviation) && deviation > 0) || return -Inf
+        column ./= deviation
+        deviations[j] = deviation
+        half_logdet += log(deviation)
     end
-    all(isfinite, factor) || return -Inf
     triangular = qr(factor).R
-    largest = maximum(j -> abs(triangular[j, j]), 1:n)
-    threshold = (m + n) * eps(float(one(dt))) * largest
-    half_logdet = zero(largest)
+    threshold = (m + n) * eps(T)
     for j in 1:n
         pivot = abs(triangular[j, j])
         # A vanishing pivot means the covariance is singular: there is no density.
         pivot > threshold || return -Inf
         half_logdet += log(pivot)
     end
-    residual = [y[j] - _em_component(u, j) - _em_component(drift, j) * dt for j in 1:n]
+    residual = map(1:n) do j
+        return (y[j] - _em_component(u, j) - _em_component(drift, j) * dt) / deviations[j]
+    end
     whitened = transpose(UpperTriangular(triangular)) \ residual
     return -(n * log(2π) + 2 * half_logdet + sum(abs2, whitened)) / 2
 end
@@ -64,30 +122,31 @@ function _em_loglikelihood(
     ) where {T}
     S = promote_type(T, float(eltype(data)))
     logp = zero(S)
+    u0 = prob.u0
+    prototype = prob.noise_rate_prototype
     if SciMLBase.isinplace(prob)
-        prototype = prob.noise_rate_prototype
-        drift = Vector{S}(undef, size(data, 1))
+        drift = similar(u0, S)
         diffusion = if prototype === nothing
-            Vector{S}(undef, size(data, 1))
+            similar(u0, S)
         else
             fill!(similar(prototype, S), zero(S))
         end
         for i in 1:(length(t) - 1)
-            u = data[:, i]
+            u = _em_state(u0, data, i)
             prob.f(drift, u, p, t[i])
             prob.g(diffusion, u, p, t[i])
             logp += _em_transition_logpdf(
-                view(data, :, i + 1), u, drift, diffusion, t[i + 1] - t[i], sigma
+                view(data, :, i + 1), u, drift, diffusion, _em_spacing(t, i), sigma
             )
         end
     else
-        scalar_state = prob.u0 isa Number
         for i in 1:(length(t) - 1)
-            u = scalar_state ? data[1, i] : data[:, i]
+            u = _em_state(u0, data, i)
             drift = prob.f(u, p, t[i])
             diffusion = prob.g(u, p, t[i])
+            _em_check_noise_shape(diffusion, prototype)
             logp += _em_transition_logpdf(
-                view(data, :, i + 1), u, drift, diffusion, t[i + 1] - t[i], sigma
+                view(data, :, i + 1), u, drift, diffusion, _em_spacing(t, i), sigma
             )
         end
     end
@@ -115,7 +174,7 @@ function _check_sde_inference_inputs(prob::SciMLBase.SDEProblem, t, data, sigma)
         throw(ArgumentError("`sde_inference` does not support custom `noise` processes."))
     elseif length(t) < 2
         throw(ArgumentError("`sde_inference` needs at least two observation times."))
-    elseif !all(i -> 0 < t[i + 1] - t[i] < Inf, 1:(length(t) - 1))
+    elseif !all(i -> 0 < _em_spacing(t, i) < Inf, 1:(length(t) - 1))
         message = "The observation times `t` must be finite and strictly increasing, " *
             "with finite spacing."
         throw(ArgumentError(message))
@@ -162,10 +221,13 @@ posterior when the data are sparse in time.
 # Arguments
 
 - `prob`: an `SDEProblem`. Only its drift, diffusion, and `noise_rate_prototype` are
-  used; `u0` only sets the shape of the state (a number or a vector), and `tspan` is
-  ignored. In-place and out-of-place problems, diagonal noise, and non-diagonal noise
-  (through `noise_rate_prototype`) are supported. Custom `noise` processes, mass
-  matrices, and split or dynamical SDE functions are rejected.
+  used; `u0` only sets the shape and array type of the state (a number or a vector),
+  and `tspan` is ignored. The drift and diffusion receive each observation as a state
+  built with `similar(prob.u0, ...)`, so labeled array types keep their structure and
+  immutable static vectors arrive as their mutable counterpart. In-place and
+  out-of-place problems, diagonal noise, and non-diagonal noise (through
+  `noise_rate_prototype`) are supported. Custom `noise` processes, mass matrices, and
+  split or dynamical SDE functions are rejected.
 - `t`: finite, strictly increasing observation times.
 - `data`: observations, with `data[:, i]` the full state observed at `t[i]`. A vector is
   accepted for a one-dimensional state. The first observation is conditioned on.

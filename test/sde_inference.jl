@@ -5,6 +5,18 @@ using SciMLBase: SDEFunction, SDEProblem, SplitSDEProblem
 using Test
 using Turing
 
+# Minimal vector type standing in for labeled state arrays such as ComponentArrays.
+struct LabeledState{T} <: AbstractVector{T}
+    values::Vector{T}
+end
+Base.size(x::LabeledState) = size(x.values)
+Base.IndexStyle(::Type{<:LabeledState}) = IndexLinear()
+Base.getindex(x::LabeledState, i::Int) = x.values[i]
+Base.setindex!(x::LabeledState, value, i::Int) = (x.values[i] = value)
+function Base.similar(::LabeledState, ::Type{T}, dims::Tuple{Int}) where {T}
+    return LabeledState(Vector{T}(undef, dims))
+end
+
 # Central finite differences, used as an AD-independent gradient reference.
 function central_gradient(f, x; h = 1.0e-6)
     return map(eachindex(x)) do j
@@ -62,9 +74,14 @@ end
     @test _em_loglikelihood(inplace_prob, [1.2, 0.8, 0.0], t, data, 0.0) == -Inf
     @test isfinite(_em_loglikelihood(inplace_prob, [1.2, 0.8, 0.0], t, data, 0.2))
 
-    # A large but representable variance must not overflow the normalizing constant.
+    # Large but representable scales must not overflow: neither the diffusion nor
+    # `sigma` may be squared before scaling, and integer `sigma` must not wrap.
     @test _em_transition_logpdf([0.0], [0.0], [0.0], [1.0e154], 1.0, 0.0) ≈
         logpdf(Normal(0, 1.0e154), 0)
+    @test _em_transition_logpdf([0.0], [0.0], [0.0], [1.0e155], 1.0e-20, 0.0) ≈
+        logpdf(Normal(0, 1.0e145), 0)
+    @test _em_transition_logpdf([0.0], [0.0], [0.0], [0.0], 1.0, Int64(10)^10) ≈
+        logpdf(Normal(0, 1.0e10), 0)
 end
 
 @testset "Non-diagonal noise uses the full transition covariance" begin
@@ -142,6 +159,86 @@ end
         logpdf(MvNormal(zeros(2), regularized), zeros(2))
 end
 
+@testset "Rank detection does not depend on the scale of the states" begin
+    # Full-rank covariance whose states differ by seven orders of magnitude.
+    G = [1.0e6 0.0; 0.0 0.1]
+    sigma = [0.0, 0.01]
+    y = [0.5, 0.1]
+    reference = logpdf(Normal(0, 1.0e6), y[1]) + logpdf(Normal(0, hypot(0.1, 0.01)), y[2])
+    @test reference ≈ -13.850827201756779
+    for dt in (1.0, 1.0f0)
+        @test _em_transition_logpdf(y, zeros(2), zeros(2), G, dt, sigma) ≈ reference
+        # The diagonal representation of the same model agrees.
+        @test _em_transition_logpdf(y, zeros(2), zeros(2), [1.0e6, 0.1], dt, sigma) ≈
+            reference
+    end
+end
+
+@testset "Diffusion shape must match the states" begin
+    # Two states, but the diffusion callback returns a single row.
+    short_noise(u, p, t) = fill(p[1], 1, 1)
+    short_prob = SDEProblem(
+        (u, p, t) -> zero(u), short_noise, zeros(2), (0.0, 1.0), [1.0];
+        noise_rate_prototype = zeros(2, 1)
+    )
+    data = [0.0 0.1; 0.0 0.2]
+    @test_throws DimensionMismatch _em_loglikelihood(
+        short_prob, [1.0], [0.0, 1.0], data, 0.1
+    )
+    @test_throws DimensionMismatch _em_transition_logpdf(
+        [0.1, 0.2], zeros(2), zeros(2), fill(1.0, 1, 1), 1.0, 0.1
+    )
+    @test_throws DimensionMismatch _em_transition_logpdf(
+        [0.1, 0.2], zeros(2), zeros(2), [1.0], 1.0, 0.1
+    )
+
+    # A matrix-valued diffusion needs a `noise_rate_prototype`.
+    unannounced_prob = SDEProblem(
+        (u, p, t) -> zero(u), (u, p, t) -> fill(p[1], 2, 1), zeros(2), (0.0, 1.0), [1.0]
+    )
+    @test_throws DimensionMismatch _em_loglikelihood(
+        unannounced_prob, [1.0], [0.0, 1.0], data, 0.1
+    )
+end
+
+@testset "State array types are preserved for the callbacks" begin
+    function typed_drift!(du::LabeledState, u::LabeledState, p, t)
+        du[1] = -p[1] * u.values[1]
+        du[2] = u.values[1] - u.values[2]
+        return nothing
+    end
+    function typed_diffusion!(du::LabeledState, u::LabeledState, p, t)
+        du[1] = p[2]
+        du[2] = p[2] * u.values[1]
+        return nothing
+    end
+    typed_drift(u::LabeledState, p, t) = [-p[1] * u.values[1], u.values[1] - u.values[2]]
+    typed_diffusion(u::LabeledState, p, t) = [p[2], p[2] * u.values[1]]
+
+    # The first observation differs from `u0`, so the callbacks must see the data.
+    u0 = LabeledState([0.0, 0.0])
+    t = [0.0, 0.5]
+    data = [1.0 0.8; 0.5 0.7]
+    p = [0.7, 0.4]
+    inplace_prob = SDEProblem(typed_drift!, typed_diffusion!, u0, (0.0, 0.5), p)
+    outofplace_prob = SDEProblem(typed_drift, typed_diffusion, u0, (0.0, 0.5), p)
+
+    function reference(p)
+        x = data[:, 1]
+        dt = t[2] - t[1]
+        mean_next = x + [-p[1] * x[1], x[1] - x[2]] * dt
+        deviation = [p[2], p[2] * x[1]] * sqrt(dt)
+        return sum(logpdf.(Normal.(mean_next, deviation), data[:, 2]))
+    end
+
+    for prob in (inplace_prob, outofplace_prob)
+        @test _em_loglikelihood(prob, p, t, data, 0.0) ≈ reference(p)
+        loglikelihood = q -> _em_loglikelihood(prob, q, t, data, 0.0)
+        @test ForwardDiff.gradient(loglikelihood, p) ≈
+            central_gradient(loglikelihood, p) rtol = 1.0e-6
+    end
+end
+
 @testset "Invalid inputs are rejected before sampling" begin
     drift!(du, u, p, t) = (du .= -p[1] .* u)
     diffusion!(du, u, p, t) = fill!(du, p[2])
@@ -156,6 +253,12 @@ end
     @test_throws ArgumentError sde_inference(
         prob, [-floatmax(Float64), floatmax(Float64)], data[:, 1:2], priors
     )
+    # Decreasing integer times whose fixed-width difference would wrap to a positive
+    # value, while an ordinary increasing integer grid stays valid.
+    @test_throws ArgumentError sde_inference(
+        prob, [typemax(Int), typemin(Int)], data[:, 1:2], priors
+    )
+    @test DiffEqBayes._check_sde_inference_inputs(prob, [0, 1, 2], data, 0.0) === nothing
     @test_throws ArgumentError sde_inference(prob, [0.0], data[:, 1:1], priors)
     @test_throws DimensionMismatch sde_inference(prob, t, data[:, 1:2], priors)
     @test_throws DimensionMismatch sde_inference(prob, t, data[1:1, :], priors)

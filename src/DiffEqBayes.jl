@@ -8,7 +8,7 @@ using Distances: Distances
 using DocStringExtensions: DocStringExtensions, FIELDS, SIGNATURES, TYPEDEF
 using DynamicHMC: DynamicHMC, mcmc_with_warmup
 using DynamicPPL: DynamicPPL, NoTemplate, VarName, tilde_assume!!
-using LinearAlgebra: LinearAlgebra, Diagonal, UpperTriangular, qr
+using LinearAlgebra: LinearAlgebra, Diagonal, UpperTriangular, norm, qr
 using LogDensityProblemsAD: LogDensityProblemsAD
 using MacroTools: MacroTools
 using ModelingToolkit: ModelingToolkit, parameters, solve

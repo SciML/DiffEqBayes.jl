@@ -12,14 +12,19 @@
 _em_component(x::Number, _) = x
 _em_component(x::AbstractArray, j) = x[j]
 
-# Spacing between consecutive observation times, computed in floating point so that
-# fixed-width integer times cannot wrap around.
-_em_spacing(t, i) = float(t[i + 1]) - float(t[i])
+# Difference of two observations or two observation times. Integer endpoints are widened
+# to a signed type first, so unsigned or fixed-width values cannot wrap around and large
+# integer timestamps keep their exact spacing.
+_em_difference(a, b) = a - b
+_em_difference(a::Integer, b::Integer) = signed(widen(a)) - signed(widen(b))
+
+_em_spacing(t, i) = float(_em_difference(t[i + 1], t[i]))
 
 # The state handed to the drift and diffusion is rebuilt from an observation column with
-# the array type of `prob.u0`, so callbacks written for that type keep working.
+# the array type of `prob.u0`, so callbacks written for that type keep working. Slicing is
+# only a shortcut when it is known to produce that type.
 _em_state(::Number, data, i) = data[1, i]
-_em_state(::Vector, data, i) = data[:, i]
+_em_state(::Vector, data::Matrix, i) = data[:, i]
 function _em_state(u0::AbstractVector, data, i)
     return copyto!(similar(u0, eltype(data)), view(data, :, i))
 end
@@ -61,7 +66,8 @@ function _em_transition_logpdf(y, u, drift, diffusion, dt, sigma)
             float(_em_component(diffusion, j)) * scale, float(_em_component(sigma, j))
         )
         deviation > 0 || return -Inf
-        residual = y[j] - _em_component(u, j) - _em_component(drift, j) * dt
+        change = _em_difference(y[j], _em_component(u, j))
+        residual = change - _em_component(drift, j) * dt
         logp -= log(2π) / 2 + log(deviation) + abs2(residual / deviation) / 2
     end
     return logp
@@ -100,7 +106,10 @@ function _em_transition_logpdf(y, u, drift, diffusion::AbstractMatrix, dt, sigma
         half_logdet += log(deviation)
     end
     triangular = qr(factor).R
-    threshold = (m + n) * eps(T)
+    # A positive `sigma` on every state makes the covariance positive definite by
+    # construction, so only an exactly vanishing pivot is rejected. Otherwise the rank
+    # has to be established numerically.
+    threshold = all(s -> s > 0, sigma) ? zero(eps(T)) : (m + n) * eps(T)
     for j in 1:n
         pivot = abs(triangular[j, j])
         # A vanishing pivot means the covariance is singular: there is no density.
@@ -108,7 +117,8 @@ function _em_transition_logpdf(y, u, drift, diffusion::AbstractMatrix, dt, sigma
         half_logdet += log(pivot)
     end
     residual = map(1:n) do j
-        return (y[j] - _em_component(u, j) - _em_component(drift, j) * dt) / deviations[j]
+        change = _em_difference(y[j], _em_component(u, j))
+        return (change - _em_component(drift, j) * dt) / deviations[j]
     end
     whitened = transpose(UpperTriangular(triangular)) \ residual
     return -(n * log(2π) + 2 * half_logdet + sum(abs2, whitened)) / 2

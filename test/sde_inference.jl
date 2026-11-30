@@ -17,6 +17,16 @@ function Base.similar(::LabeledState, ::Type{T}, dims::Tuple{Int}) where {T}
     return LabeledState(Vector{T}(undef, dims))
 end
 
+# Observation container whose column slices are `LabeledState`s, not plain `Vector`s.
+struct LabeledObservations{T} <: AbstractMatrix{T}
+    values::Matrix{T}
+end
+Base.size(x::LabeledObservations) = size(x.values)
+Base.getindex(x::LabeledObservations, i::Int, j::Int) = x.values[i, j]
+function Base.similar(::LabeledObservations, ::Type{T}, dims::Tuple{Int}) where {T}
+    return LabeledState(Vector{T}(undef, dims))
+end
+
 # Central finite differences, used as an AD-independent gradient reference.
 function central_gradient(f, x; h = 1.0e-6)
     return map(eachindex(x)) do j
@@ -174,6 +184,43 @@ end
     end
 end
 
+@testset "A positive sigma always gives a density" begin
+    # Two states sharing one Wiener process, in single precision. `sigma` makes the
+    # covariance positive definite even though its condition number is about 2e14.
+    G = Float32[1000 0; 1000 0]
+    origin = zeros(Float32, 2)
+    reference = -(2 * log(2π) + log(2.0e6 + 1.0e-8) + log(1.0e-8)) / 2
+    @test _em_transition_logpdf(origin, origin, origin, G, 1.0f0, 1.0f-4) ≈
+        reference atol = 1.0e-3
+    @test _em_transition_logpdf(origin, origin, origin, G, 1.0f0, 0.0f0) == -Inf
+end
+
+@testset "Integer observations and times do not wrap or lose precision" begin
+    # Unsigned sensor counts: 99 - 100 must not wrap around.
+    reference = logpdf(Normal(100, 1), 99)
+    @test _em_transition_logpdf(UInt16[99], UInt16[100], [0.0], [1.0], 1.0, 0.0) ≈
+        reference
+    @test _em_transition_logpdf(
+        UInt16[99], UInt16[100], [0.0], fill(1.0, 1, 1), 1.0, 0.0
+    ) ≈ reference
+    still!(du, u, p, t) = fill!(du, 0)
+    unit_noise!(du, u, p, t) = fill!(du, 1)
+    prob = SDEProblem(still!, unit_noise!, [0.0], (0.0, 1.0), [1.0])
+    @test _em_loglikelihood(prob, [1.0], [0, 1], UInt16[100 99], 0.0) ≈ reference
+
+    # Integer timestamps far from zero keep their exact spacing.
+    epoch = 1_700_000_000_000_000_000
+    data = [0.0 10.0]
+    for spacing in (100, 200)
+        @test DiffEqBayes._em_spacing([epoch, epoch + spacing], 1) == spacing
+        @test _em_loglikelihood(prob, [1.0], [epoch, epoch + spacing], data, 0.0) ≈
+            _em_loglikelihood(prob, [1.0], [0, spacing], data, 0.0)
+        @test DiffEqBayes._check_sde_inference_inputs(
+            prob, [epoch, epoch + spacing], data, 0.0
+        ) === nothing
+    end
+end
+
 @testset "Diffusion shape must match the states" begin
     # Two states, but the diffusion callback returns a single row.
     short_noise(u, p, t) = fill(p[1], 1, 1)
@@ -236,6 +283,29 @@ end
         loglikelihood = q -> _em_loglikelihood(prob, q, t, data, 0.0)
         @test ForwardDiff.gradient(loglikelihood, p) ≈
             central_gradient(loglikelihood, p) rtol = 1.0e-6
+    end
+
+    # The state type follows `u0`, not the observation container: callbacks written for
+    # `Vector` keep working when the columns of `data` slice to another type.
+    function vector_drift!(du::Vector, u::Vector, p, t)
+        du[1] = -p[1] * u[1]
+        du[2] = u[1] - u[2]
+        return nothing
+    end
+    function vector_diffusion!(du::Vector, u::Vector, p, t)
+        du[1] = p[2]
+        du[2] = p[2] * u[1]
+        return nothing
+    end
+    vector_drift(u::Vector, p, t) = [-p[1] * u[1], u[1] - u[2]]
+    vector_diffusion(u::Vector, p, t) = [p[2], p[2] * u[1]]
+    labeled_data = LabeledObservations(data)
+    @test labeled_data[:, 1] isa LabeledState
+    vector_inplace = SDEProblem(vector_drift!, vector_diffusion!, zeros(2), (0.0, 0.5), p)
+    vector_outofplace = SDEProblem(vector_drift, vector_diffusion, zeros(2), (0.0, 0.5), p)
+    for prob in (vector_inplace, vector_outofplace)
+        @test _em_loglikelihood(prob, p, t, data, 0.0) ≈ reference(p)
+        @test _em_loglikelihood(prob, p, t, labeled_data, 0.0) ≈ reference(p)
     end
 end
 

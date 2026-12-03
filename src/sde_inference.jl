@@ -12,11 +12,15 @@
 _em_component(x::Number, _) = x
 _em_component(x::AbstractArray, j) = x[j]
 
-# Difference of two observations or two observation times. Integer endpoints are widened
-# to a signed type first, so unsigned or fixed-width values cannot wrap around and large
-# integer timestamps keep their exact spacing.
+# Difference of two observations or two observation times. Integer and rational endpoints
+# are widened first (integers to a signed type), so unsigned or fixed-width values cannot
+# wrap around or overflow and large timestamps keep their exact spacing.
+_em_widen(x::Integer) = signed(widen(x))
+_em_widen(x::Rational) = widen(x)
 _em_difference(a, b) = a - b
-_em_difference(a::Integer, b::Integer) = signed(widen(a)) - signed(widen(b))
+function _em_difference(a::Union{Integer, Rational}, b::Union{Integer, Rational})
+    return _em_widen(a) - _em_widen(b)
+end
 
 _em_spacing(t, i) = float(_em_difference(t[i + 1], t[i]))
 
@@ -79,7 +83,9 @@ end
 # covariance, and its QR factorization gives the density and a reliable rank test. Forming
 # `G Gᵀ` first would let rounding hide a rank-deficient diffusion. Each column of `factor`
 # is scaled to unit norm first (its norm is the standard deviation of that state), so the
-# rank test does not depend on the units of the states.
+# rank test does not depend on the units of the states. The factorization always runs in
+# at least double precision: a covariance that `sigma` barely regularizes is too
+# ill-conditioned for single precision.
 function _em_transition_logpdf(y, u, drift, diffusion::AbstractMatrix, dt, sigma)
     n = length(y)
     m = size(diffusion, 2)
@@ -88,14 +94,15 @@ function _em_transition_logpdf(y, u, drift, diffusion::AbstractMatrix, dt, sigma
         rows = size(diffusion, 1)
         throw(DimensionMismatch("The diffusion matrix has $rows rows for $n states."))
     end
-    scale = sqrt(dt)
+    spacing = convert(promote_type(typeof(float(dt)), Float64), dt)
+    scale = sqrt(spacing)
     T = promote_type(eltype(diffusion), typeof(scale), float(eltype(sigma)))
     factor = zeros(T, m + n, n)
     deviations = Vector{T}(undef, n)
     half_logdet = zero(T)
     for j in 1:n
         for k in 1:m
-            factor[k, j] = diffusion[j, k] * scale
+            factor[k, j] = convert(T, diffusion[j, k]) * scale
         end
         factor[m + j, j] = abs(_em_component(sigma, j))
         column = view(factor, :, j)
@@ -118,7 +125,7 @@ function _em_transition_logpdf(y, u, drift, diffusion::AbstractMatrix, dt, sigma
     end
     residual = map(1:n) do j
         change = _em_difference(y[j], _em_component(u, j))
-        return (change - _em_component(drift, j) * dt) / deviations[j]
+        return (change - _em_component(drift, j) * spacing) / deviations[j]
     end
     whitened = transpose(UpperTriangular(triangular)) \ residual
     return -(n * log(2π) + 2 * half_logdet + sum(abs2, whitened)) / 2

@@ -193,6 +193,19 @@ end
     @test _em_transition_logpdf(origin, origin, origin, G, 1.0f0, 1.0f-4) ≈
         reference atol = 1.0e-3
     @test _em_transition_logpdf(origin, origin, origin, G, 1.0f0, 0.0f0) == -Inf
+
+    # The density must not depend on how the same covariance is split over the Wiener
+    # processes, also for a nonzero residual along the weakly regularized direction.
+    # References computed separately in exact decimal arithmetic.
+    rotated = Float32[800 600; 800 600]
+    y = Float32[0, 1.0e-4]
+    for noise in (G, rotated)
+        @test _em_transition_logpdf(y, origin, origin, noise, 1.0f0, 1.0f-4) ≈
+            -0.13186553843315105 atol = 1.0e-6
+        @test _em_transition_logpdf(y, origin, origin, noise, 1.0f0, Float32[0, 1.0e-4]) ≈
+            -0.03529194815317464 atol = 1.0e-6
+        @test _em_transition_logpdf(y, origin, origin, noise, 1.0f0, 0.0f0) == -Inf
+    end
 end
 
 @testset "Integer observations and times do not wrap or lose precision" begin
@@ -219,6 +232,16 @@ end
             prob, [epoch, epoch + spacing], data, 0.0
         ) === nothing
     end
+
+    # Rational timestamps with different denominators: the fixed-width cross product
+    # overflows unless the operands are widened first.
+    ticks = [60 + 1 // Int64(10)^9, 60 + 2 // Int64(999_999_937)]
+    exact_spacing = Float64(big(ticks[2]) - big(ticks[1]))
+    @test exact_spacing ≈ 1.000000126000008e-9
+    @test DiffEqBayes._em_spacing(ticks, 1) ≈ exact_spacing
+    @test DiffEqBayes._check_sde_inference_inputs(prob, ticks, [0.0 0.0], 0.0) === nothing
+    @test _em_loglikelihood(prob, [1.0], ticks, [0.0 0.0], 0.0) ≈
+        logpdf(Normal(0, sqrt(exact_spacing)), 0)
 end
 
 @testset "Diffusion shape must match the states" begin

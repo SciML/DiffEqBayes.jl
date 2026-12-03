@@ -18,25 +18,11 @@ available when a structured parameter container is used. Plain arrays and ordina
 SciML problem types are the simplest supported form.
 
 `sde_inference` is the exception. It accepts a `SciMLBase.SDEProblem` and never calls
-`solve`: it reads the drift, the diffusion, and `noise_rate_prototype` from the problem
-and evaluates the Euler-Maruyama transition density between consecutive observations in
-closed form. In-place and out-of-place problems with diagonal or non-diagonal noise are
+`solve`: it evaluates the drift and diffusion of the problem at each observation and
+models the next observation as an `MvNormal` Euler-Maruyama transition in the Turing
+model. In-place and out-of-place problems with diagonal or non-diagonal noise are
 supported; problems with a custom `noise` process, a mass matrix, or a split or
-dynamical SDE function are rejected. The drift and diffusion are called with states
-built from the observations with `similar(prob.u0, ...)`, so they receive the array
-type of `u0`.
-
-## Observations
-
-For time-dependent problems, `t` contains the observation times and `data[:, i]`
-contains the observation at `t[i]`. The number of columns in `data` must match the
-number of entries in `t`, and the number of rows must match the observed state
-components. The same state ordering must be used by `save_idxs` when only part of the
-state is observed.
-
-For `turing_inference`, `t = nothing` is supported for a one-dimensional result such as
-a steady-state problem. In that case `data` is passed as one observation vector. The
-DynamicHMC and Stan interfaces require an explicit time grid.
+dynamical SDE function are rejected.
 
 `sde_inference` requires every state component to be observed at strictly increasing
 times, because each observation is the starting point of the next transition. The first
@@ -60,7 +46,7 @@ observed component.
   `(u, p, t, σ)` and must return the distribution used for the observation.
 - `sde_inference` forwards sampling options through `sample_args` and `sample_kwargs`
   like `turing_inference`. It has no `solve_kwargs` because no solver is called. Its
-  likelihood is the Gaussian Euler-Maruyama transition density, and `sigma` sets a fixed
+  likelihood is the Gaussian Euler-Maruyama transition, and `sigma` sets a fixed
   standard deviation added to every transition.
 - `dynamichmc_inference` uses `solve_kwargs` for SciML `solve` and
   `mcmc_kwargs` for DynamicHMC. Its result contains the backend result plus a

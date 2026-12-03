@@ -33,10 +33,11 @@ before using it.
 `SDEProblem` with [Turing.jl](https://turinglang.org/stable/) using the Euler-Maruyama
 pseudo-likelihood. Each transition between consecutive observations is treated as one
 Euler-Maruyama step, which gives a Gaussian transition density with mean
-`x + f(x, p, t) Δt` and covariance `G(x, p, t) G(x, p, t)ᵀ Δt`. The density is evaluated
-directly from the drift and diffusion of the problem, so the SDE is never simulated and
-the posterior can be sampled with NUTS. The approximation is accurate when the
-observations are closely spaced relative to the dynamics.
+`x + f(x, p, t) Δt` and covariance `G(x, p, t) G(x, p, t)ᵀ Δt`. Each transition is an
+observed `MvNormal` in the Turing model, built from the drift and diffusion of the
+problem, so the SDE is never simulated and the posterior can be sampled with NUTS. The
+approximation is accurate when the observations are closely spaced relative to the
+dynamics.
 
 ## DynamicHMC
 

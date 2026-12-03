@@ -1,6 +1,7 @@
 using DiffEqBayes
-using DiffEqBayes: _em_transition
+using DiffEqBayes: _check_sde_inference_inputs, _em_transition
 using Distributions, ForwardDiff, Random
+using LinearAlgebra: PosDefException
 using SciMLBase: SDEFunction, SDEProblem, SplitSDEProblem
 using Test
 using Turing
@@ -98,6 +99,76 @@ end
         @test ForwardDiff.gradient(loglikelihood, p) ≈
             central_gradient(loglikelihood, p) rtol = 1.0e-6
     end
+end
+
+@testset "Regularized shared noise" begin
+    drift(u, p, t) = zero(u)
+    t = Float32[0, 1]
+    data = Float32[0 0; 0 1.0e-4]
+    p = Float32[1]
+    for G in (Float32[1000 0; 1000 0], Float32[800 600; 800 600])
+        prob = SDEProblem(
+            drift, (u, p, t) -> G, zeros(Float32, 2), (0.0f0, 1.0f0), p;
+            noise_rate_prototype = zero(G)
+        )
+        # Independent 256-bit Gaussian references using the stored Float32 inputs.
+        for (sigma, expected) in ((Float32[1.0e-4, 1.0e-4], -0.131865538), (Float32[0, 1.0e-4], -0.035291948))
+            @test transition_loglikelihood(prob, p, t, data, sigma) ≈ expected atol = 1.0e-8
+        end
+    end
+
+    p64, t64 = [1.0], [0.0, 1.0]
+    data64 = [0.0 0.0; 0.0 1.0e-4]
+    G32 = Float32[3 0; 0.3 0]
+    G64 = [3.0 0.0; 0.3 0.0]
+    mixed_prob = SDEProblem(
+        drift, (u, p, t) -> G32, zeros(2), (0.0, 1.0), p64; noise_rate_prototype = zero(G32)
+    )
+    singular_prob = SDEProblem(
+        drift, (u, p, t) -> G64, zeros(2), (0.0, 1.0), p64; noise_rate_prototype = zero(G64)
+    )
+    @test transition_loglikelihood(mixed_prob, p64, t64, data64, 1.0e-4) ≈ 5.773826346
+    @test_throws PosDefException _em_transition(singular_prob, p64, t64, data64, 1, 0.0)
+end
+
+@testset "Integer observations and timestamp spacing" begin
+    unit_coefficient(u, p, t) = one(u)
+    still(u, p, t) = zero(u)
+    p = [1.0]
+    span = (0.0, 1.0)
+    unit_prob = SDEProblem(still, unit_coefficient, 0.0, span, p)
+    count_prob = SDEProblem(unit_coefficient, unit_coefficient, UInt16(0), span, p)
+    quiet_prob = SDEProblem(still, still, UInt16(0), span, p)
+    large_diffusion(u::UInt16, p, t) = UInt16(300)
+    large_diffusion_prob = SDEProblem(still, large_diffusion, UInt16(0), span, p)
+    t = UInt16[0, 1]
+    data = UInt16[65535 65534]
+    @test transition_loglikelihood(count_prob, p, t, data, 0) ≈ logpdf(Normal(65536, 1), 65534)
+    constant_data = UInt16[65535 65535]
+    reference = logpdf(Normal(65535, 300), 65535)
+    @test transition_loglikelihood(quiet_prob, p, t, constant_data, UInt16(300)) ≈ reference
+    @test transition_loglikelihood(large_diffusion_prob, p, t, constant_data, 0) ≈ reference
+    @test transition_loglikelihood(unit_prob, p, t, UInt16[100 99], 0) ≈ logpdf(Normal(100, 1), 99)
+
+    observations = zeros(1, 2)
+    rational_times = [60 + 1 // Int64(1_000_000_000), 60 + 2 // Int64(999_999_937)]
+    @test _check_sde_inference_inputs(unit_prob, rational_times, observations) === nothing
+    @test transition_loglikelihood(unit_prob, p, rational_times, observations, 0) ≈ 9.442694322268533
+    epoch = 1_700_000_000_000_000_000
+    for spacing in (100, 200)
+        epoch_times = [epoch, epoch + spacing]
+        @test _check_sde_inference_inputs(unit_prob, epoch_times, observations) === nothing
+        @test transition_loglikelihood(unit_prob, p, epoch_times, observations, 0) ≈
+            logpdf(Normal(0, sqrt(spacing)), 0)
+    end
+
+    priors = [Normal()]
+    sample_args = (sampler = Turing.MH(), num_samples = 2)
+    for invalid_times in (UInt16[2, 1], [0.0, Inf])
+        @test_throws ArgumentError sde_inference(unit_prob, invalid_times, observations, priors; sample_args)
+    end
+    chain = sde_inference(unit_prob, t, observations, priors; sample_args, syms = [:scale])
+    @test length(chain[@varname(scale)]) == 2
 end
 
 @testset "Unsupported inputs are rejected before sampling" begin

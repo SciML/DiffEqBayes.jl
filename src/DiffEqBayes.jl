@@ -8,12 +8,13 @@ using Distances: Distances
 using DocStringExtensions: DocStringExtensions, FIELDS, SIGNATURES, TYPEDEF
 using DynamicHMC: DynamicHMC, mcmc_with_warmup
 using DynamicPPL: DynamicPPL, NoTemplate, VarName, tilde_assume!!
-using LinearAlgebra: LinearAlgebra, Diagonal, Symmetric
+using LinearAlgebra: LinearAlgebra, Diagonal
 using LogDensityProblemsAD: LogDensityProblemsAD
 using MacroTools: MacroTools
 using ModelingToolkit: ModelingToolkit, parameters, solve
 using Symbolics: Symbolics
 using Optim: Optim
+using PDMats: PDMat
 using Parameters: Parameters
 using PrecompileTools: @compile_workload, @setup_workload
 using Distributions: Distributions, Bernoulli, Beta, BetaBinomial, Binomial,

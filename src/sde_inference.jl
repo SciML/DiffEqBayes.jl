@@ -10,24 +10,51 @@ function _sde_coefficients(prob::SciMLBase.SDEProblem, u, p, t, ::Type{T}) where
     return drift, diffusion
 end
 
+_em_widen_time(t::Integer) = signed(widen(t))
+_em_widen_time(t::Rational) = widen(t)
+_em_spacing(a, b) = float(b - a)
+function _em_spacing(a::Union{Integer, Rational}, b::Union{Integer, Rational})
+    return float(_em_widen_time(b) - _em_widen_time(a))
+end
+
+function _em_covariance(diffusion, dt, sigma)
+    factor = vcat(sqrt(dt) .* transpose(diffusion), Diagonal(sigma))
+    # Equilibrate the columns so the rank test is independent of state units.
+    scales = map(LinearAlgebra.norm, eachcol(factor))
+    invalid = findfirst(s -> !(isfinite(s) && s > 0), scales)
+    invalid === nothing || throw(LinearAlgebra.PosDefException(invalid))
+
+    R = LinearAlgebra.qr(factor ./ transpose(scales)).R
+    pivots = LinearAlgebra.diag(R)
+    # A diagonal regularizer with no zero entries guarantees full rank.
+    tolerance = all(!iszero, sigma) ? 0 : size(factor, 1) * eps(eltype(factor))
+    singular = findfirst(p -> !(abs(p) > tolerance), pivots)
+    singular === nothing || throw(LinearAlgebra.PosDefException(singular))
+
+    upper = sign.(pivots) .* R .* transpose(scales)
+    return PDMat(LinearAlgebra.Cholesky(upper, 'U', 0))
+end
+
 # Distribution of observation `i + 1` given observation `i` under one Euler-Maruyama step:
 # a Gaussian with mean `x + f Δt` and covariance `G Gᵀ Δt + Diagonal(sigma .^ 2)`.
 function _em_transition(prob::SciMLBase.SDEProblem, p, t, data, i, sigma)
     x = data[:, i]
-    dt = t[i + 1] - t[i]
+    dt = _em_spacing(t[i], t[i + 1])
     T = promote_type(eltype(p), float(eltype(data)))
     u = prob.u0 isa Number ? x[1] : x
     drift, diffusion = _sde_coefficients(prob, u, p, t[i], T)
-    mean = x .+ drift .* dt .+ zero(T)
-    nugget = abs2.(sigma) .+ zero.(mean)
-    if diffusion isa AbstractMatrix
-        # Non-diagonal noise. `Symmetric` reads one triangle, so rounding in the product
-        # cannot make the covariance look asymmetric to the Cholesky factorization.
-        covariance = diffusion * transpose(diffusion) .* dt + Diagonal(nugget)
-        return MvNormal(mean, Matrix(Symmetric(covariance)))
+    matrix_noise = diffusion isa AbstractMatrix
+    S = float(promote_type(T, typeof(dt), eltype(drift), eltype(diffusion), eltype(sigma)))
+    W = matrix_noise ? promote_type(S, Float64) : S
+    spacing = W(dt)
+    mean = W.(x) .+ W.(drift) .* spacing
+    regularizer = W.(sigma) .+ zeros(W, length(x))
+    covariance = if matrix_noise
+        _em_covariance(W.(diffusion), spacing, regularizer)
     else
-        return MvNormal(mean, Diagonal(abs2.(diffusion) .* dt .+ nugget))
+        Diagonal(abs2.(W.(diffusion)) .* spacing .+ abs2.(regularizer))
     end
+    return MvNormal(mean, covariance)
 end
 
 function _check_sde_inference_inputs(prob::SciMLBase.SDEProblem, t, data)
@@ -42,8 +69,8 @@ function _check_sde_inference_inputs(prob::SciMLBase.SDEProblem, t, data)
     elseif size(data) != (length(prob.u0), length(t))
         expected = (length(prob.u0), length(t))
         throw(DimensionMismatch("`data` must have size $expected, got $(size(data))."))
-    elseif !all(>(0), diff(t))
-        throw(ArgumentError("The observation times `t` must be strictly increasing."))
+    elseif !all(i -> t[i] < t[i + 1] && 0 < _em_spacing(t[i], t[i + 1]) < Inf, 1:(length(t) - 1))
+        throw(ArgumentError("The observation times `t` must be strictly increasing with finite spacing."))
     end
     return nothing
 end

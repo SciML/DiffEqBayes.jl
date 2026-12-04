@@ -14,6 +14,7 @@ using MacroTools: MacroTools
 using ModelingToolkit: ModelingToolkit, parameters, solve
 using Symbolics: Symbolics
 using Optim: Optim
+using PDMats: PDMat
 using Parameters: Parameters
 using PrecompileTools: @compile_workload, @setup_workload
 using Distributions: Distributions, Bernoulli, Beta, BetaBinomial, Binomial,
@@ -36,11 +37,13 @@ function STANDARD_PROB_GENERATOR(prob::EnsembleProblem, p)
 end
 
 include("turing_inference.jl")
+include("sde_inference.jl")
 # include("abc_inference.jl")
 include("stan_string.jl")
 include("stan_inference.jl")
 include("dynamichmc_inference.jl")
 include("precompile.jl")
 
-export turing_inference, stan_inference, dynamichmc_inference, StanODEData, StanResult
+export turing_inference, sde_inference, stan_inference, dynamichmc_inference,
+    StanODEData, StanResult
 end # module

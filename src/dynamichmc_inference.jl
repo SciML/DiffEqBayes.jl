@@ -181,11 +181,7 @@ function dynamichmc_inference(
     ℓ = TransformedLogDensity(trans, P)
     ∇ℓ = LogDensityProblemsAD.ADgradient(AD_gradient_kind, ℓ)
     results = mcmc_with_warmup(rng, ∇ℓ, num_samples; mcmc_kwargs...)
-    chain = if haskey(results, :chain) # DynamicHMC < 3.3.0
-        results.chain
-    else
-        eachcol(results.posterior_matrix)
-    end
+    chain = eachcol(results.posterior_matrix)
     posterior = map(Base.Fix1(TransformVariables.transform, trans), chain)
     return merge((; posterior), results)
 end

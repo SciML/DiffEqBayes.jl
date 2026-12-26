@@ -99,3 +99,24 @@ bayesian_result = stan_inference(
 @test mean(bayesian_result.chains.theta_2) ≈ 1.0 atol = 1.0e-1
 @test mean(bayesian_result.chains.theta_3) ≈ 3.0 atol = 1.0e-1
 @test mean(bayesian_result.chains.theta_4) ≈ 1.0 atol = 1.0e-1
+
+@testset "Supplied Stan differential equation" begin
+    prob = ODEProblem(
+        (u, p, t) -> error("The supplied Stan function should provide the dynamics"),
+        [1.0], (0.0, 1.0), [1.0]
+    )
+    diffeq_string = """
+    vector sho(real t, vector y, vector theta) {
+        return theta[1] * y;
+    }
+    """
+    times = [0.5, 1.0]
+    data = reshape(exp.(times), 1, :)
+    samples = 30
+    result = stan_inference(
+        prob, :rk45, times, data; diffeq_string,
+        sample_kwargs = Dict(:num_samples => samples, :num_warmups => 60)
+    )
+    @test result isa StanResult
+    @test size(result.chains, 1) == samples
+end

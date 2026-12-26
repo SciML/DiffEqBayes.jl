@@ -4,16 +4,13 @@ $(DocStringExtensions.README)
 module DiffEqBayes
 
 using DiffEqBase: DiffEqBase
-using Distances: Distances
 using DocStringExtensions: DocStringExtensions, FIELDS, SIGNATURES, TYPEDEF
 using DynamicHMC: DynamicHMC, mcmc_with_warmup
 using DynamicPPL: DynamicPPL, NoTemplate, VarName, tilde_assume!!
 using LinearAlgebra: LinearAlgebra, Diagonal
 using LogDensityProblemsAD: LogDensityProblemsAD
-using MacroTools: MacroTools
 using ModelingToolkitBase: ModelingToolkitBase
 using Symbolics: Symbolics
-using Optim: Optim
 using PDMats: PDMat
 using Parameters: Parameters
 using PrecompileTools: @compile_workload, @setup_workload
@@ -24,7 +21,6 @@ using Distributions: Distributions, Bernoulli, Beta, BetaBinomial, Binomial,
 using StatsAPI: params
 using Random: Random
 using RecursiveArrayTools: RecursiveArrayTools
-using Requires: Requires
 using SciMLBase: SciMLBase, EnsembleProblem, remake, solve
 using SciMLStructures: SciMLStructures
 using StanSample: StanSample, SampleModel, read_samples, stan_sample
@@ -39,7 +35,6 @@ end
 
 include("turing_inference.jl")
 include("sde_inference.jl")
-# include("abc_inference.jl")
 include("stan_string.jl")
 include("stan_inference.jl")
 include("dynamichmc_inference.jl")

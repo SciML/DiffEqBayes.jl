@@ -1,10 +1,10 @@
 # DiffEqBayes.jl: Bayesian Parameter Estimation for Differential Equations
 
-This repository is a set of extension functionality for estimating the parameters
-of differential equations using Bayesian methods. It allows the choice of using
-[StanSample.jl](https://stanjulia.github.io/StanSample.jl/stable/), [Turing.jl](https://turing.ml/stable/docs/using-turing/), [DynamicHMC.jl](https://www.tamaspapp.eu/DynamicHMC.jl/stable/) and
-[ApproxBayes.jl](https://github.com/marcjwilliams1/ApproxBayes.jl) to perform a
-Bayesian estimation of a differential equation problem specified via the [DifferentialEquations.jl](https://docs.sciml.ai/DiffEqDocs/stable/) interface.
+DiffEqBayes estimates the parameters of differential equations using Bayesian methods.
+It supports [StanSample.jl](https://stanjulia.github.io/StanSample.jl/stable/),
+[Turing.jl](https://turing.ml/stable/docs/using-turing/), and
+[DynamicHMC.jl](https://www.tamaspapp.eu/DynamicHMC.jl/stable/) for problems specified
+via the [DifferentialEquations.jl](https://docs.sciml.ai/DiffEqDocs/stable/) interface.
 
 ## Installation
 

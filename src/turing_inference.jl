@@ -30,6 +30,7 @@ unknown parameters are sampled from `priors`.
 - `sample_args`: named arguments controlling Turing's sampler, with defaults of
   `NUTS(0.65)`, `MCMCSerial()`, `1000` samples, and one chain.
 - `sample_kwargs`: additional keyword arguments forwarded to `Turing.sample`.
+  If `:initial_params` is omitted, each chain starts from `Turing.InitFromPrior()`.
 
 # Returns
 
@@ -72,6 +73,13 @@ function turing_inference(
         n_chains = 1,
         sample_args...,
     )
+    # NUTS defaults to InitFromUniform(-2, 2) in unconstrained space, which can
+    # start ODE initial conditions where the chain sticks. Draw from the priors
+    # unless the caller already set `initial_params`.
+    sample_kwargs = copy(sample_kwargs)
+    if !haskey(sample_kwargs, :initial_params)
+        sample_kwargs[:initial_params] = fill(Turing.InitFromPrior(), sample_args.n_chains)
+    end
 
     _p, repack,
         aliases = if SciMLStructures.isscimlstructure(prob.p)

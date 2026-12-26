@@ -247,12 +247,10 @@ function stan_inference(
         hyper_params = ""
         tuple_hyper_params = ""
         setup_params = ""
-        thetas = ""
         theta_names = ""
         theta_string = generate_theta(length_of_parameter, priors)
 
         for i in 1:length_of_parameter
-            thetas = string(thetas, "real theta_$i", ";")
             theta_names = string(theta_names, "theta_$i", ",")
         end
         for i in 1:length_of_params
@@ -289,24 +287,6 @@ function stan_inference(
         else
             integral_string = "u_hat = $algorithm(sho, u0, t0, ts, $reltol, $abstol, $maxiter, [$(rstrip(theta_names, ','))]');"
         end
-
-        binsearch_string = """
-            int bin_search(real x, int min_val, int max_val){
-                int range = (max_val - min_val + 1) / 2;
-                int mid_pt = min_val + range;
-                int out;
-                while (range > 0) {
-                    if (x == mid_pt) {
-                        out = mid_pt;
-                        range = 0;
-                    } else {
-                        range = (range + 1) / 2;
-                        mid_pt = x > mid_pt ? mid_pt + range: mid_pt - range;
-                    }
-            }
-            return out;
-        }
-        """
 
         if isnothing(diffeq_string)
             diffeq_string = Symbolics.build_function(

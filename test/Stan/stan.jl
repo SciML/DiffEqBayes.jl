@@ -26,12 +26,16 @@ bayesian_result = stan_inference(
 
 @test mean(bayesian_result.chains.theta_1) ≈ 1.5 atol = 3.0e-1
 
-# Test norecompile
+# The compiled Stan model supplies the dynamics when sampling again.
+data_problem = ODEProblem(
+    (u, p, t) -> error("The existing Stan model should supply the dynamics"), u0, tspan, p
+)
 bayesian_result2 = stan_inference(
-    prob1, alg, t, data, priors;
+    data_problem, alg, t, data, priors;
     stanmodel = bayesian_result.model, sample_kwargs, likelihood = Normal
 )
 
+@test bayesian_result2.model === bayesian_result.model
 @test mean(bayesian_result2.chains.theta_1) ≈ 1.5 atol = 3.0e-1
 
 priors = [

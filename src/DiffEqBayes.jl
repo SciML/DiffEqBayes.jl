@@ -10,10 +10,8 @@ using DynamicHMC: DynamicHMC, mcmc_with_warmup
 using DynamicPPL: DynamicPPL, NoTemplate, VarName, tilde_assume!!
 using LinearAlgebra: LinearAlgebra, Diagonal
 using LogDensityProblemsAD: LogDensityProblemsAD
-using MacroTools: MacroTools
 using ModelingToolkit: ModelingToolkit, parameters, solve
 using Symbolics: Symbolics
-using Optim: Optim
 using PDMats: PDMat
 using Parameters: Parameters
 using PrecompileTools: @compile_workload, @setup_workload
@@ -24,7 +22,6 @@ using Distributions: Distributions, Bernoulli, Beta, BetaBinomial, Binomial,
 using StatsAPI: params
 using Random: Random
 using RecursiveArrayTools: RecursiveArrayTools
-using Requires: Requires
 using SciMLStructures: SciMLStructures
 using StanSample: StanSample, SampleModel, read_samples, stan_sample
 using TransformVariables: TransformVariables, as, asℝ₊

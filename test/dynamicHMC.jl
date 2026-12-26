@@ -1,6 +1,6 @@
 using DiffEqBayes, OrdinaryDiffEq, ParameterizedFunctions, RecursiveArrayTools
 using DynamicHMC, TransformVariables, LinearAlgebra
-using Parameters, Distributions, Optim
+using Parameters, Distributions
 using Test
 
 reporter = LogProgressReport(nothing, 100, 60.0)

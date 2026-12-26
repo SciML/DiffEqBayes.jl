@@ -26,12 +26,16 @@ bayesian_result = stan_inference(
 
 @test mean(bayesian_result.chains.theta_1) ≈ 1.5 atol = 3.0e-1
 
-# Test norecompile
+# The compiled Stan model supplies the dynamics when sampling again.
+data_problem = ODEProblem(
+    (u, p, t) -> error("The existing Stan model should supply the dynamics"), u0, tspan, p
+)
 bayesian_result2 = stan_inference(
-    prob1, alg, t, data, priors;
+    data_problem, alg, t, data, priors;
     stanmodel = bayesian_result.model, sample_kwargs, likelihood = Normal
 )
 
+@test bayesian_result2.model === bayesian_result.model
 @test mean(bayesian_result2.chains.theta_1) ≈ 1.5 atol = 3.0e-1
 
 priors = [
@@ -95,3 +99,24 @@ bayesian_result = stan_inference(
 @test mean(bayesian_result.chains.theta_2) ≈ 1.0 atol = 1.0e-1
 @test mean(bayesian_result.chains.theta_3) ≈ 3.0 atol = 1.0e-1
 @test mean(bayesian_result.chains.theta_4) ≈ 1.0 atol = 1.0e-1
+
+@testset "Supplied Stan differential equation" begin
+    prob = ODEProblem(
+        (u, p, t) -> error("The supplied Stan function should provide the dynamics"),
+        [1.0], (0.0, 1.0), [1.0]
+    )
+    diffeq_string = """
+    vector sho(real t, vector y, vector theta) {
+        return theta[1] * y;
+    }
+    """
+    times = [0.5, 1.0]
+    data = reshape(exp.(times), 1, :)
+    samples = 30
+    result = stan_inference(
+        prob, :rk45, times, data; diffeq_string,
+        sample_kwargs = Dict(:num_samples => samples, :num_warmups => 60)
+    )
+    @test result isa StanResult
+    @test size(result.chains, 1) == samples
+end

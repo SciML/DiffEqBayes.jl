@@ -5,7 +5,6 @@ version = "3.17.2"
 
 [deps]
 DiffEqBase = "2b5f629d-d688-5b77-993f-72d75c75574e"
-Distances = "b4f34e82-e78d-54a5-968a-f98e89d6e8f7"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
 DocStringExtensions = "ffbed154-4ef7-542d-bbb7-c09d3a79fcae"
 DynamicHMC = "bbc10e6e-7c05-544b-b16e-64fede858acb"
@@ -31,7 +30,6 @@ Turing = "fce5fe82-541a-59a6-adf8-730c64b5f9a0"
 [compat]
 ADTypes = "1.18"
 DiffEqBase = "7.5"
-Distances = "0.10.12"
 Distributions = "0.25.126"
 DocStringExtensions = "0.9.5"
 DynamicHMC = "3.6"

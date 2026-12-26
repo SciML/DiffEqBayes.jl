@@ -9,7 +9,7 @@
 [![ColPrac: Contributor's Guide on Collaborative Practices for Community Packages](https://img.shields.io/badge/ColPrac-Contributor%27s%20Guide-blueviolet)](https://github.com/SciML/ColPrac)
 [![SciML Code Style](https://img.shields.io/static/v1?label=code%20style&message=SciML&color=9558b2&labelColor=389826)](https://github.com/SciML/SciMLStyle)
 
-This repository is a set of extension functionality for estimating the parameters of differential equations using Bayesian methods. It allows the choice of using [CmdStan.jl](https://stanjulia.github.io/CmdStan.jl/stable/), [Turing.jl](https://turing.ml/stable/docs/using-turing/), [DynamicHMC.jl](https://www.tamaspapp.eu/DynamicHMC.jl/stable/) and [ApproxBayes.jl](https://github.com/marcjwilliams1/ApproxBayes.jl) to perform a Bayesian estimation of a differential equation problem specified via the [DifferentialEquations.jl](https://docs.sciml.ai/DiffEqDocs/stable/) interface.
+This repository estimates the parameters of differential equations using Bayesian methods. It supports [StanSample.jl](https://stanjulia.github.io/StanSample.jl/stable/), [Turing.jl](https://turing.ml/stable/docs/using-turing/), and [DynamicHMC.jl](https://www.tamaspapp.eu/DynamicHMC.jl/stable/) for problems specified via the [DifferentialEquations.jl](https://docs.sciml.ai/DiffEqDocs/stable/) interface.
 
 To begin you first need to add this repository using the following command.
 
@@ -53,8 +53,6 @@ bayesian_result_turing = turing_inference(prob1, Tsit5(), t, data, priors)
 
 using DynamicHMC #required for DynamicHMC backend
 bayesian_result_hmc = dynamichmc_inference(prob1, Tsit5(), t, data, priors)
-
-bayesian_result_abc = abc_inference(prob1, Tsit5(), t, data, priors)
 ```
 
 ### Using save_idxs to declare observables
@@ -75,6 +73,4 @@ bayesian_result_turing = turing_inference(prob1, Tsit5(), t, data, priors, save_
 
 using DynamicHMC #required for DynamicHMC backend
 bayesian_result_hmc = dynamichmc_inference(prob1, Tsit5(), t, data, priors, save_idxs = [1])
-
-bayesian_result_abc = abc_inference(prob1, Tsit5(), t, data, priors, save_idxs = [1])
 ```

@@ -3,7 +3,7 @@ $(DocStringExtensions.README)
 """
 module DiffEqBayes
 
-using DiffEqBase: DiffEqBase, EnsembleProblem, SciMLBase, remake
+using DiffEqBase: DiffEqBase
 using Distances: Distances
 using DocStringExtensions: DocStringExtensions, FIELDS, SIGNATURES, TYPEDEF
 using DynamicHMC: DynamicHMC, mcmc_with_warmup
@@ -11,7 +11,7 @@ using DynamicPPL: DynamicPPL, NoTemplate, VarName, tilde_assume!!
 using LinearAlgebra: LinearAlgebra, Diagonal
 using LogDensityProblemsAD: LogDensityProblemsAD
 using MacroTools: MacroTools
-using ModelingToolkit: ModelingToolkit, parameters, solve
+using ModelingToolkitBase: ModelingToolkitBase
 using Symbolics: Symbolics
 using Optim: Optim
 using PDMats: PDMat
@@ -25,6 +25,7 @@ using StatsAPI: params
 using Random: Random
 using RecursiveArrayTools: RecursiveArrayTools
 using Requires: Requires
+using SciMLBase: SciMLBase, EnsembleProblem, remake, solve
 using SciMLStructures: SciMLStructures
 using StanSample: StanSample, SampleModel, read_samples, stan_sample
 using TransformVariables: TransformVariables, as, asℝ₊

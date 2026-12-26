@@ -227,9 +227,9 @@ function stan_inference(
     save_idxs = something(save_idxs, 1:length_of_y)
 
     length_of_params = length(vars)
-    sys = isnothing(diffeq_string) ? ModelingToolkit.modelingtoolkitize(prob) : nothing
+    sys = isnothing(diffeq_string) ? ModelingToolkitBase.modelingtoolkitize(prob) : nothing
     if sys !== nothing
-        length_of_parameter = length(ModelingToolkit.parameters(sys)) +
+        length_of_parameter = length(ModelingToolkitBase.parameters(sys)) +
             sample_u0 * length(save_idxs)
     else
         length_of_parameter = length(prob.p) + sample_u0 * length(save_idxs)
@@ -311,11 +311,11 @@ function stan_inference(
         """
 
         if isnothing(diffeq_string)
-            diffeq_string = ModelingToolkit.build_function(
-                [eq.rhs for eq in ModelingToolkit.equations(sys)],
-                ModelingToolkit.unknowns(sys),
-                ModelingToolkit.parameters(sys),
-                ModelingToolkit.get_iv(sys);
+            diffeq_string = Symbolics.build_function(
+                [eq.rhs for eq in ModelingToolkitBase.equations(sys)],
+                ModelingToolkitBase.unknowns(sys),
+                ModelingToolkitBase.parameters(sys),
+                only(ModelingToolkitBase.independent_variables(sys));
                 expression = Val{true},
                 fname = :sho,
                 target = Symbolics.StanTarget()

@@ -4,7 +4,6 @@ $(DocStringExtensions.README)
 module DiffEqBayes
 
 using DiffEqBase: DiffEqBase, EnsembleProblem, SciMLBase, remake
-using Distances: Distances
 using DocStringExtensions: DocStringExtensions, FIELDS, SIGNATURES, TYPEDEF
 using DynamicHMC: DynamicHMC, mcmc_with_warmup
 using DynamicPPL: DynamicPPL, NoTemplate, VarName, tilde_assume!!
@@ -38,7 +37,6 @@ end
 
 include("turing_inference.jl")
 include("sde_inference.jl")
-# include("abc_inference.jl")
 include("stan_string.jl")
 include("stan_inference.jl")
 include("dynamichmc_inference.jl")

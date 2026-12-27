@@ -226,16 +226,14 @@ function stan_inference(
     length_of_y = length(prob.u0)
     save_idxs = something(save_idxs, 1:length_of_y)
 
-    length_of_params = length(vars)
-    sys = isnothing(diffeq_string) ? ModelingToolkit.modelingtoolkitize(prob) : nothing
-    if sys !== nothing
-        length_of_parameter = length(ModelingToolkit.parameters(sys)) +
-            sample_u0 * length(save_idxs)
-    else
-        length_of_parameter = length(prob.p) + sample_u0 * length(save_idxs)
-    end
-
     if stanmodel === nothing
+        length_of_params = length(vars)
+        sys = isnothing(diffeq_string) ? ModelingToolkitBase.modelingtoolkitize(prob) : nothing
+        length_of_parameter = if sys === nothing
+            length(prob.p) + sample_u0 * length(save_idxs)
+        else
+            length(ModelingToolkitBase.parameters(sys)) + sample_u0 * length(save_idxs)
+        end
         if alg == :adams
             algorithm = "ode_adams_tol"
         elseif alg == :rk45
@@ -291,11 +289,11 @@ function stan_inference(
         end
 
         if isnothing(diffeq_string)
-            diffeq_string = ModelingToolkit.build_function(
-                [eq.rhs for eq in ModelingToolkit.equations(sys)],
-                ModelingToolkit.unknowns(sys),
-                ModelingToolkit.parameters(sys),
-                ModelingToolkit.get_iv(sys);
+            diffeq_string = Symbolics.build_function(
+                [eq.rhs for eq in ModelingToolkitBase.equations(sys)],
+                ModelingToolkitBase.unknowns(sys),
+                ModelingToolkitBase.parameters(sys),
+                only(ModelingToolkitBase.independent_variables(sys));
                 expression = Val{true},
                 fname = :sho,
                 target = Symbolics.StanTarget()

@@ -728,7 +728,7 @@ version = "7.23.3"
     Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [[deps.DiffEqBayes]]
-deps = ["DiffEqBase", "Distributions", "DocStringExtensions", "DynamicHMC", "DynamicPPL", "ForwardDiff", "LinearAlgebra", "LogDensityProblemsAD", "ModelingToolkit", "PDMats", "Parameters", "PrecompileTools", "Random", "RecursiveArrayTools", "SciMLBase", "SciMLStructures", "StanSample", "StatsAPI", "Symbolics", "TransformVariables", "TransformedLogDensities", "Turing"]
+deps = ["DiffEqBase", "Distributions", "DocStringExtensions", "DynamicHMC", "DynamicPPL", "ForwardDiff", "LinearAlgebra", "LogDensityProblemsAD", "ModelingToolkitBase", "PDMats", "Parameters", "PrecompileTools", "Random", "RecursiveArrayTools", "SciMLBase", "SciMLStructures", "StanSample", "StatsAPI", "Symbolics", "TransformVariables", "TransformedLogDensities", "Turing"]
 path = "/home/runner/_work/DiffEqBayes.jl/DiffEqBayes.jl"
 uuid = "ebbdde9d-f333-5424-9be2-dbf1e9acfb5e"
 version = "3.17.3"
@@ -870,10 +870,10 @@ version = "1.11.0"
 
 [[deps.Distributions]]
 deps = ["AliasTables", "FillArrays", "LinearAlgebra", "PDMats", "Printf", "QuadGK", "Random", "Roots", "SpecialFunctions", "Statistics", "StatsAPI", "StatsBase", "StatsFuns"]
-git-tree-sha1 = "ab2651d60613fd4d0f0a2fdf8ce25a6c832762be"
+git-tree-sha1 = "2155e091ce81e94ffd481bf05066a282c04cd4c7"
 registries = "General"
 uuid = "31c24e10-a181-5473-b8eb-7969acd0382f"
-version = "0.25.136"
+version = "0.25.137"
 weakdeps = ["ChainRulesCore", "DensityInterface", "SparseConnectivityTracer", "Test"]
 
     [deps.Distributions.extensions]
@@ -2633,10 +2633,10 @@ version = "3.3.0"
 
 [[deps.PlotUtils]]
 deps = ["ColorSchemes", "Colors", "Dates", "PrecompileTools", "Printf", "Reexport", "Statistics"]
-git-tree-sha1 = "ddcc36fd83fb4cd459a53c891981697bde0d3de6"
+git-tree-sha1 = "1a8f2144fec20e819fdb0c33911c1fc4832c14da"
 registries = "General"
 uuid = "995b91a9-d308-5afd-9ec6-746e21dbc043"
-version = "1.5.1"
+version = "1.5.2"
 
 [[deps.Plots]]
 deps = ["Base64", "Contour", "Dates", "Downloads", "FFMPEG", "GR", "JLFzf", "JSON", "LaTeXStrings", "Latexify", "LinearAlgebra", "Measures", "NaNMath", "Pkg", "PlotThemes", "PlotUtils", "PrecompileTools", "Printf", "REPL", "Random", "RecipesBase", "RecipesPipeline", "Reexport", "RelocatableFolders", "Requires", "Scratch", "Showoff", "SparseArrays", "Statistics", "StatsBase", "TOML", "UUIDs", "UnicodeFun", "Unzip"]

@@ -3,7 +3,7 @@
 Pkg.add(&quot;DiffEqBayes&quot;)</code></pre><h2 id="Direct-Turing.jl-Usage"><a class="docs-heading-anchor" href="#Direct-Turing.jl-Usage">Direct Turing.jl Usage</a><a id="Direct-Turing.jl-Usage-1"></a><a class="docs-heading-anchor-permalink" href="#Direct-Turing.jl-Usage" title="Permalink"></a></h2><p>While DiffEqBayes.jl provides a simplified interface, users who want more control can use Turing.jl directly with DifferentialEquations.jl. See the <a href="https://turinglang.org/docs/tutorials/bayesian-differential-equations/">Turing.jl Bayesian Differential Equations tutorial</a> for a complete guide on writing custom <code>@model</code> macros with ODE solvers.</p><h2 id="Contributing"><a class="docs-heading-anchor" href="#Contributing">Contributing</a><a id="Contributing-1"></a><a class="docs-heading-anchor-permalink" href="#Contributing" title="Permalink"></a></h2><ul><li><p>Please refer to the <a href="https://github.com/SciML/ColPrac/blob/master/README.md">SciML ColPrac: Contributor&#39;s Guide on Collaborative Practices for Community Packages</a> for guidance on PRs, issues, and other matters relating to contributing to SciML.</p></li><li><p>See the <a href="https://github.com/SciML/SciMLStyle">SciML Style Guide</a> for common coding practices and other style decisions.</p></li><li><p>There are a few community forums:</p><ul><li>The #diffeq-bridged and #sciml-bridged channels in the <a href="https://julialang.org/slack/">Julia Slack</a></li><li>The #diffeq-bridged and #sciml-bridged channels in the <a href="https://julialang.zulipchat.com/#narrow/stream/279055-sciml-bridged">Julia Zulip</a></li><li>On the <a href="https://discourse.julialang.org">Julia Discourse forums</a></li><li>See also <a href="https://sciml.ai/community/">SciML Community page</a></li></ul></li></ul><h2 id="Reproducibility"><a class="docs-heading-anchor" href="#Reproducibility">Reproducibility</a><a id="Reproducibility-1"></a><a class="docs-heading-anchor-permalink" href="#Reproducibility" title="Permalink"></a></h2><details><summary>The documentation of this SciML package was built using these direct dependencies,</summary><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Status `~/_work/DiffEqBayes.jl/DiffEqBayes.jl/docs/Project.toml`
   [6e4b80f9] BenchmarkTools v1.8.0
   [ebbdde9d] DiffEqBayes v3.17.3 `~/_work/DiffEqBayes.jl/DiffEqBayes.jl`
-  [31c24e10] Distributions v0.25.136
+  [31c24e10] Distributions v0.25.137
   [e30172f5] Documenter v1.20.0
   [bbc10e6e] DynamicHMC v3.6.2
   [77ba4419] NaNMath v1.2.0
@@ -22,9 +22,9 @@ Build Info:
   Official https://julialang.org release
 Platform Info:
   OS: Linux (x86_64-linux-gnu)
-  CPU: 128 × AMD EPYC 9354 32-Core Processor
+  CPU: 40 × Intel(R) Xeon(R) Silver 4114 CPU @ 2.20GHz
   WORD_SIZE: 64
-  LLVM: libLLVM-20.1.8 (ORCJIT, znver4)
+  LLVM: libLLVM-20.1.8 (ORCJIT, skylake-avx512)
   GC: Built with stock GC
 Threads: 1 default, 1 interactive, 1 GC (on 4 virtual cores)
 Environment:
@@ -98,7 +98,7 @@ Environment:
   [a0c0ee7d] DifferentiationInterface v0.7.22
   [0703355e] DimensionalData v0.30.3
   [b4f34e82] Distances v0.10.12
-  [31c24e10] Distributions v0.25.136
+  [31c24e10] Distributions v0.25.137
 ⌅ [ffbed154] DocStringExtensions v0.9.5
   [e30172f5] Documenter v1.20.0
   [5b8099bc] DomainSets v0.8.3
@@ -222,7 +222,7 @@ Environment:
   [69de0a69] Parsers v3.0.6
   [569bd051] PartitionedDistributions v0.1.2
   [ccf2f8ad] PlotThemes v3.3.0
-  [995b91a9] PlotUtils v1.5.1
+  [995b91a9] PlotUtils v1.5.2
   [91a5bcdd] Plots v1.41.11
   [e409e4f3] PoissonRandom v0.4.16
   [2dfb63ee] PooledArrays v1.4.3
@@ -458,4 +458,4 @@ Environment:
   [3f19e933] p7zip_jll v17.8.5+0
 Info Packages marked with ⌃ and ⌅ have new versions available. Those with ⌃ may be upgradable, but those with ⌅ are restricted by compatibility constraints from upgrading. To see why use `status --outdated -m`</code></pre></details>You can also download the 
 <a href="<p>https://github.com/SciML/DiffEqBayes.jl/tree/gh-pages/v3.17.3/assets/Manifest.toml</p>">manifest</a> file and the
-<a href="<p>https://github.com/SciML/DiffEqBayes.jl/tree/gh-pages/v3.17.3/assets/Project.toml</p>">project</a> file.</article><nav class="docs-footer"><a class="docs-footer-nextpage" href="interfaces/">Interfaces »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 26 December 2026 22:36">Saturday 26 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+<a href="<p>https://github.com/SciML/DiffEqBayes.jl/tree/gh-pages/v3.17.3/assets/Project.toml</p>">project</a> file.</article><nav class="docs-footer"><a class="docs-footer-nextpage" href="interfaces/">Interfaces »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 27 December 2026 02:16">Sunday 27 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

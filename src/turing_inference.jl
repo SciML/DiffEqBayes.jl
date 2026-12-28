@@ -1,6 +1,8 @@
 _as_varname(name::Symbol) = VarName{name}()
 _as_varname(vn::VarName) = vn
 
+_default_turing_likelihood(u, p, t, σ) = MvNormal(u, σ[1]^2 * Diagonal(ones(length(u))))
+
 """
     turing_inference(prob, alg, t, data, priors; kwargs...)
 
@@ -52,9 +54,7 @@ function turing_inference(
         data,
         priors;
         likelihood_dist_priors = [InverseGamma(2, 3)],
-        likelihood = (u, p, t, σ) -> MvNormal(
-            u, σ[1]^2 * Diagonal(ones(length(u)))
-        ),
+        likelihood = _default_turing_likelihood,
         syms = [Turing.@varname(theta[i]) for i in 1:length(priors)],
         sample_u0 = false,
         progress = false,
@@ -65,7 +65,10 @@ function turing_inference(
     N = length(priors)
     param_vns = map(_as_varname, syms)
     # default args are updated with user supplied args
-    solve_kwargs = merge(Dict(:save_idxs => nothing), solve_kwargs)
+    solve_options = (; save_idxs = nothing, solve_kwargs...)
+    save_idxs = solve_options.save_idxs
+    nu = save_idxs === nothing ? length(prob.u0) : length(save_idxs)
+    _saveat = t === nothing ? Float64[] : t
     sample_args = (;
         sampler = Turing.NUTS(0.65),
         parallel_type = MCMCSerial(),
@@ -103,20 +106,24 @@ function turing_inference(
         for i in 1:length(likelihood_dist_priors)
             σ[i] ~ likelihood_dist_priors[i]
         end
-        nu = solve_kwargs[:save_idxs] === nothing ? length(prob.u0) :
-            length(solve_kwargs[:save_idxs])
         u0 = convert.(T, sample_u0 ? theta[1:nu] : prob.u0)
-        p = convert.(T, sample_u0 ? theta[(nu + 1):end] : theta)
+        p = if sample_u0
+            theta[(nu + 1):end]
+        elseif likelihood === _default_turing_likelihood
+            theta
+        else
+            # A solver callback can mutate p; custom likelihoods see the original draw.
+            copy(theta)
+        end
         if length(u0) < length(prob.u0)
             # assumes u is ordered such that the observed variables are in the beginning, consistent with ordered theta
             for i in length(u0):length(prob.u0)
                 push!(u0, convert(T, prob.u0[i]))
             end
         end
-        _saveat = t === nothing ? Float64[] : t
         sol = solve(
             prob, alg; u0 = u0, p = repack(p), saveat = _saveat,
-            progress = progress, solve_kwargs...
+            progress = progress, solve_options...
         )
         failure = size(sol, 2) < length(_saveat)
 

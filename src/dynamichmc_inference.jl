@@ -35,6 +35,39 @@ Base.@kwdef struct DynamicHMCPosterior{TA, TP, TD, TT, TR, TS, TK, TI, TRe}
     repack::TRe
 end
 
+_residual_logpdf(noise, predicted, observed) = logpdf(noise, predicted - observed)
+
+function _dynamic_hmc_loglikelihood(σ, sol, data, t)
+    isempty(t) && throw(ArgumentError("reducing over an empty collection is not allowed; consider supplying `init` to the reducer"))
+    noise = Normal.(0.0, σ)
+    terms = if length(noise) > 2
+        first_prediction = sol[:, 1]
+        first_observation = view(data, :, 1)
+        if axes(noise) == axes(first_prediction) == axes(first_observation) &&
+                all(isconcretetype, (eltype(noise), eltype(first_prediction), eltype(first_observation)))
+            map(_residual_logpdf, noise, first_prediction, first_observation)
+        else
+            nothing
+        end
+    else
+        nothing
+    end
+    return sum(enumerate(t)) do (i, _)
+        predicted = sol[:, i]
+        observed = view(data, :, i)
+        if axes(noise) == axes(predicted) == axes(observed)
+            if 1 <= length(noise) <= 2
+                return sum(j -> _residual_logpdf(noise[j], predicted[j], observed[j]), eachindex(noise))
+            elseif terms !== nothing
+                # Keep the array reduction order for more than two terms.
+                i == 1 || map!(_residual_logpdf, terms, noise, predicted, observed)
+                return sum(terms)
+            end
+        end
+        return sum(map(logpdf, noise, predicted .- observed))
+    end
+end
+
 function (P::DynamicHMCPosterior)(θ)
     Parameters.@unpack parameters, σ = θ
     Parameters.@unpack algorithm, problem, data, t, parameter_priors = P
@@ -56,10 +89,7 @@ function (P::DynamicHMCPosterior)(θ)
     )
     failure = size(sol, 2) < length(_saveat)
     failure && return T(0) * sum(σ) + T(-Inf)
-    log_likelihood = sum(
-        sum(map(logpdf, Normal.(0.0, σ), sol[:, i] .- data[:, i]))
-            for (i, t) in enumerate(t)
-    )
+    log_likelihood = _dynamic_hmc_loglikelihood(σ, sol, data, t)
     log_prior_parameters = sum(map(logpdf, parameter_priors, parameters))
     log_prior_σ = sum(map(logpdf, σ_priors, σ))
     return log_likelihood + log_prior_parameters + log_prior_σ

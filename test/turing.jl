@@ -1,5 +1,5 @@
 using DiffEqBayes, OrdinaryDiffEq, ParameterizedFunctions, RecursiveArrayTools
-using Test, Distributions, SteadyStateDiffEq
+using Test, Distributions, SteadyStateDiffEq, Random
 using SciMLBase: SteadyStateProblem
 using Turing, ADTypes
 
@@ -134,3 +134,28 @@ bayesian_result = turing_inference(
 )
 
 @test mean(bayesian_result[@varname(α)]) ≈ 2.0 atol = 3.0e-1
+
+println("Seeded sample_u0 regression")
+# Seeds 9 and 43 trap the default NUTS start on 32-bit and 64-bit Julia.
+let
+    for seed in (9, 43)
+        Random.seed!(seed)
+        u0_reg = [1.0, 1.0]
+        tspan_reg = (0.0, 10.0)
+        prob_reg = ODEProblem(f1, u0_reg, tspan_reg, [1.5])
+        sol_reg = solve(prob_reg, Tsit5())
+        t_reg = collect(range(1, stop = 10, length = 10))
+        randomized_reg = VectorOfArray(
+            [(sol_reg(t_reg[i]) + 0.01randn(2)) for i in 1:length(t_reg)]
+        )
+        data_reg = convert(Array, randomized_reg)
+        priors_reg = [Normal(1.0, 0.01), Normal(1.0, 0.01), Normal(1.5, 0.01)]
+        result_reg = turing_inference(
+            prob_reg, Tsit5(), t_reg, data_reg, priors_reg;
+            sample_u0 = true, syms = [:u1, :u2, :a], sample_args = (num_samples = 500,)
+        )
+        @test mean(result_reg[@varname(a)]) ≈ 1.5 atol = 3.0e-1
+        @test mean(result_reg[@varname(u1)]) ≈ 1.0 atol = 3.0e-1
+        @test mean(result_reg[@varname(u2)]) ≈ 1.0 atol = 3.0e-1
+    end
+end

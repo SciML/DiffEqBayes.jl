@@ -9,9 +9,8 @@ Pkg.add("DiffEqBayes")
 using DiffEqBayes
 ```
 
-The API pages below describe the current signatures, keyword defaults, return values,
-and backend-specific constraints. The older ApproxBayes interface is not part of the
-current package: its implementation remains disabled and is intentionally omitted here.
+The API pages below describe the signatures, keyword defaults, return values, and
+backend-specific constraints.
 
 ## Stan
 

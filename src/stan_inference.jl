@@ -226,16 +226,14 @@ function stan_inference(
     length_of_y = length(prob.u0)
     save_idxs = something(save_idxs, 1:length_of_y)
 
-    length_of_params = length(vars)
-    sys = isnothing(diffeq_string) ? ModelingToolkit.modelingtoolkitize(prob) : nothing
-    if sys !== nothing
-        length_of_parameter = length(ModelingToolkit.parameters(sys)) +
-            sample_u0 * length(save_idxs)
-    else
-        length_of_parameter = length(prob.p) + sample_u0 * length(save_idxs)
-    end
-
     if stanmodel === nothing
+        length_of_params = length(vars)
+        sys = isnothing(diffeq_string) ? ModelingToolkitBase.modelingtoolkitize(prob) : nothing
+        length_of_parameter = if sys === nothing
+            length(prob.p) + sample_u0 * length(save_idxs)
+        else
+            length(ModelingToolkitBase.parameters(sys)) + sample_u0 * length(save_idxs)
+        end
         if alg == :adams
             algorithm = "ode_adams_tol"
         elseif alg == :rk45
@@ -249,12 +247,10 @@ function stan_inference(
         hyper_params = ""
         tuple_hyper_params = ""
         setup_params = ""
-        thetas = ""
         theta_names = ""
         theta_string = generate_theta(length_of_parameter, priors)
 
         for i in 1:length_of_parameter
-            thetas = string(thetas, "real theta_$i", ";")
             theta_names = string(theta_names, "theta_$i", ",")
         end
         for i in 1:length_of_params
@@ -292,30 +288,12 @@ function stan_inference(
             integral_string = "u_hat = $algorithm(sho, u0, t0, ts, $reltol, $abstol, $maxiter, [$(rstrip(theta_names, ','))]');"
         end
 
-        binsearch_string = """
-            int bin_search(real x, int min_val, int max_val){
-                int range = (max_val - min_val + 1) / 2;
-                int mid_pt = min_val + range;
-                int out;
-                while (range > 0) {
-                    if (x == mid_pt) {
-                        out = mid_pt;
-                        range = 0;
-                    } else {
-                        range = (range + 1) / 2;
-                        mid_pt = x > mid_pt ? mid_pt + range: mid_pt - range;
-                    }
-            }
-            return out;
-        }
-        """
-
         if isnothing(diffeq_string)
-            diffeq_string = ModelingToolkit.build_function(
-                [eq.rhs for eq in ModelingToolkit.equations(sys)],
-                ModelingToolkit.unknowns(sys),
-                ModelingToolkit.parameters(sys),
-                ModelingToolkit.get_iv(sys);
+            diffeq_string = Symbolics.build_function(
+                [eq.rhs for eq in ModelingToolkitBase.equations(sys)],
+                ModelingToolkitBase.unknowns(sys),
+                ModelingToolkitBase.parameters(sys),
+                only(ModelingToolkitBase.independent_variables(sys));
                 expression = Val{true},
                 fname = :sho,
                 target = Symbolics.StanTarget()

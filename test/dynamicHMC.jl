@@ -1,7 +1,38 @@
 using DiffEqBayes, OrdinaryDiffEq, ParameterizedFunctions, RecursiveArrayTools
 using DynamicHMC, TransformVariables, LinearAlgebra
-using Parameters, Distributions, Optim
+using Parameters, Distributions
+using ForwardDiff: gradient
+using Random: Xoshiro
 using Test
+
+@testset "DynamicHMC likelihood preserves the array reduction" begin
+    t = [0.1, 0.2, 0.3]
+    reference(σ, predicted, observed) = sum(
+        sum(map(logpdf, Normal.(0.0, σ), predicted[:, i] .- observed[:, i]))
+            for i in eachindex(t)
+    )
+    rng = Xoshiro(99)
+    for n in (1, 2, 32, 1025)
+        σ = exp.(randn(rng, n))
+        predicted = randn(rng, n, length(t))
+        observed = randn(rng, n, length(t))
+        original(s) = reference(s, predicted, observed)
+        fused(s) = DiffEqBayes._dynamic_hmc_loglikelihood(s, predicted, observed, t)
+        @test isequal(fused(σ), original(σ))
+        if n <= 32
+            @test isequal(gradient(fused, σ), gradient(original, σ))
+        end
+    end
+
+    predicted = zeros(1, length(t))
+    observed = zeros(2, length(t))
+    @test isequal(
+        DiffEqBayes._dynamic_hmc_loglikelihood([1.0, 2.0, 3.0], predicted, observed, t),
+        reference([1.0, 2.0, 3.0], predicted, observed)
+    )
+    @test isequal(DiffEqBayes._dynamic_hmc_loglikelihood(Float64[], predicted, observed, t), 0.0)
+    @test_throws ArgumentError DiffEqBayes._dynamic_hmc_loglikelihood([1.0], predicted, observed, Float64[])
+end
 
 reporter = LogProgressReport(nothing, 100, 60.0)
 
